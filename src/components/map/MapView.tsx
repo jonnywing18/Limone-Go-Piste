@@ -63,6 +63,7 @@ export function MapView({ region, friends, selectedUserId, onSelectFriend, onSel
   const mapRef = useRef<MapLibreMap | null>(null);
   const markersRef = useRef<Map<string, Marker>>(new Map());
   const [loadError, setLoadError] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
   /** Goes up each time a background loads, because that clears our own layers and they need refilling. */
   const [ready, setReady] = useState(0);
 
@@ -71,14 +72,21 @@ export function MapView({ region, friends, selectedUserId, onSelectFriend, onSel
     if (!containerRef.current) return;
     setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
     const initialRegion = REGIONS[region];
-    const map = new MapLibreMap({
-      container: containerRef.current,
-      style: BLANK_STYLE,
-      center: initialRegion.center,
-      zoom: initialRegion.defaultZoom,
-      pitch: 0,
-      attributionControl: false,
-    });
+    let map: MapLibreMap;
+    try {
+      map = new MapLibreMap({
+        container: containerRef.current,
+        style: BLANK_STYLE,
+        center: initialRegion.center,
+        zoom: initialRegion.defaultZoom,
+        pitch: 0,
+        attributionControl: false,
+      });
+    } catch {
+      // A browser with graphics switched off can't draw the map. The rest of the app must still work.
+      queueMicrotask(() => setMapFailed(true));
+      return;
+    }
     mapRef.current = map;
 
     map.addControl(new AttributionControl({ compact: true, customAttribution: MAP_ATTRIBUTION }), "bottom-right");
@@ -289,7 +297,12 @@ export function MapView({ region, friends, selectedUserId, onSelectFriend, onSel
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full" role="application" aria-label="Ski area map" />
-      {loadError && (
+      {mapFailed && (
+        <p role="alert" className="absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-lg bg-surface-raised p-4 text-center text-sm">
+          This browser can&apos;t draw the map. Open GoPiste in Safari or Chrome. You can still find friends by tapping their names below.
+        </p>
+      )}
+      {loadError && !mapFailed && (
         <div className="absolute left-3 top-48 rounded-full bg-surface-raised/90 px-3 py-1.5 text-xs text-snow-muted">
           Background map unavailable
         </div>
